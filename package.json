@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test": "tsx --test tests/map.test.ts tests/catalog.test.ts tests/format.test.ts tests/timeline.test.ts",
+    "test": "tsx --test tests/map.test.ts tests/catalog.test.ts tests/format.test.ts tests/timeline.test.ts tests/dataCache.test.ts",
     "postinstall": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:generate": "prisma generate",

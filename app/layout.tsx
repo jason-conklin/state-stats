@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { cacheQuery } from "@/lib/dataCache";
 import { formatDateTime } from "@/lib/format";
 import { prisma } from "@/lib/db";
 import { AppShell } from "@/components/layout/AppShell";
@@ -85,6 +86,34 @@ function getRunSyntheticMetadata(run: IngestionRunView) {
   };
 }
 
+async function loadStatusText() {
+  const [latestIngestion, maxYearAgg] = await Promise.all([
+    prisma.ingestionRun.findFirst({
+      where: { status: "success" },
+      include: { dataSource: true },
+      orderBy: [{ completedAt: "desc" }, { startedAt: "desc" }],
+    }),
+    prisma.observation.aggregate({ _max: { year: true } }),
+  ]);
+
+  if (!latestIngestion) return "Live data auto-ingestion: No ingestions yet.";
+
+  const maxObservationYear = maxYearAgg._max.year ?? null;
+  const lastUpdatedAt = latestIngestion.completedAt ?? latestIngestion.startedAt;
+  const lastUpdatedLabel = formatDateTime(lastUpdatedAt);
+  const runView = latestIngestion as unknown as IngestionRunView;
+  const syntheticMeta = getRunSyntheticMetadata(runView);
+
+  if (syntheticMeta.isSynthetic) {
+    return `Live data auto-ingestion: Synthetic fallback — last run: ${lastUpdatedLabel} — data through ${maxObservationYear ?? "—"}${
+      syntheticMeta.fallbackReason ? ` — ${syntheticMeta.fallbackReason}` : ""
+    }`;
+  }
+  return `Live data auto-ingestion: Live data — last updated: ${lastUpdatedLabel} — data through ${maxObservationYear ?? "—"}`;
+}
+
+const getStatusText = cacheQuery("status-text", loadStatusText);
+
 export default async function RootLayout({
   children,
 }: Readonly<{
@@ -92,32 +121,7 @@ export default async function RootLayout({
 }>) {
   let statusText = "Live data auto-ingestion: status unavailable — database unreachable.";
   try {
-    const [latestIngestion, maxYearAgg] = await Promise.all([
-      prisma.ingestionRun.findFirst({
-        where: { status: "success" },
-        include: { dataSource: true },
-        orderBy: [{ completedAt: "desc" }, { startedAt: "desc" }],
-      }),
-      prisma.observation.aggregate({ _max: { year: true } }),
-    ]);
-
-    if (!latestIngestion) {
-      statusText = "Live data auto-ingestion: No ingestions yet.";
-    } else {
-      const maxObservationYear = maxYearAgg._max.year ?? null;
-      const lastUpdatedAt = latestIngestion.completedAt ?? latestIngestion.startedAt;
-      const lastUpdatedLabel = formatDateTime(lastUpdatedAt);
-      const runView = latestIngestion as unknown as IngestionRunView;
-      const syntheticMeta = getRunSyntheticMetadata(runView);
-
-      if (syntheticMeta.isSynthetic) {
-        statusText = `Live data auto-ingestion: Synthetic fallback — last run: ${lastUpdatedLabel} — data through ${maxObservationYear ?? "—"}${
-          syntheticMeta.fallbackReason ? ` — ${syntheticMeta.fallbackReason}` : ""
-        }`;
-      } else {
-        statusText = `Live data auto-ingestion: Live data — last updated: ${lastUpdatedLabel} — data through ${maxObservationYear ?? "—"}`;
-      }
-    }
+    statusText = await getStatusText();
   } catch (error) {
     console.error("RootLayout: Database unavailable; rendering with fallback status.", error);
   }

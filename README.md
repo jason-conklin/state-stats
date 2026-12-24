@@ -54,6 +54,8 @@ Admin trigger endpoint:
 - Auth: `x-admin-ingest-secret` header or `Authorization: Bearer <token>`
 - Env: `ADMIN_INGEST_SECRET` must be configured
 
+Caching: the map data and the status banner are cached on the server for 10 minutes (`lib/dataCache.ts`). The first visit after that still gets the cached data and starts a refresh. The admin endpoint clears the cache itself. Ingestion scripts clear it through `POST /api/admin/revalidate` (same auth) if `SITE_URL` and `ADMIN_INGEST_SECRET` are set where they run.
+
 ## Pages
 - `/` Map: Choropleth by metric + year, legend, tooltip, pinned state, accessible table.
 - `/graph` Compare: Multi-state line chart over time with metric selector, year range, normalization.
