@@ -6,15 +6,38 @@
   /* StateStats palette: primary + supporting greens */
   --ss-green: #1b7f4a;
   --ss-green-light: #e7f5ec;
+  --ss-green-light-active: #d6eddf;
   --ss-green-mid: #4baa78;
   --ss-green-dark: #145c36;
   --ss-gray: #0f172a;
-  --ss-thumb: 18px;
+  /* Floating surfaces over the map, and the controls inside them */
+  --ss-surface: rgba(255, 255, 255, 0.95);
+  --ss-line: rgba(15, 23, 42, 0.1);
+  --ss-ink: #0f172a;
+  --ss-ink-muted: #526077;
+  --ss-track: #8a94a6;
+  --ss-hover: rgba(15, 23, 42, 0.05);
+  --ss-pressed: rgba(15, 23, 42, 0.09);
+  --ss-shadow-panel: 0 1px 2px rgba(15, 23, 42, 0.05), 0 6px 20px -4px rgba(15, 23, 42, 0.12);
+  --ss-shadow-popover: 0 2px 6px rgba(15, 23, 42, 0.06), 0 18px 44px -8px rgba(15, 23, 42, 0.24);
+  --ss-duration: 140ms;
+  --ss-thumb: 16px;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-surface: var(--ss-surface);
+  --color-line: var(--ss-line);
+  --color-ink: var(--ss-ink);
+  --color-ink-muted: var(--ss-ink-muted);
+  --color-track: var(--ss-track);
+  --color-accent: var(--ss-green);
+  --color-accent-soft: var(--ss-green-light);
+  --color-accent-soft-active: var(--ss-green-light-active);
+  --color-accent-strong: var(--ss-green-dark);
+  --shadow-panel: var(--ss-shadow-panel);
+  --shadow-popover: var(--ss-shadow-popover);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
@@ -32,123 +55,130 @@ body {
   font-family: var(--font-geist-sans), "Inter", system-ui, -apple-system, sans-serif;
 }
 
+/* A quiet control inside a floating surface */
+@layer components {
+  .ss-control {
+    cursor: pointer;
+    border-radius: 8px;
+    transition: background-color var(--ss-duration) ease-out;
+  }
+
+  .ss-control:hover,
+  .ss-control[aria-expanded="true"] {
+    background-color: var(--ss-hover);
+  }
+
+  .ss-control:active {
+    background-color: var(--ss-pressed);
+  }
+
+  .ss-control:focus-visible {
+    outline: 2px solid var(--ss-green);
+    outline-offset: -1px;
+  }
+}
+
+/*
+ * Lies over the track, ticks and labels, so all of them can be pressed. The bottom padding keeps
+ * the thumb on the track, and the side margins let its centre reach both ends.
+ */
 .ss-year-slider {
-  --ss-track: 5px;
   -webkit-appearance: none;
   appearance: none;
-  width: 100%;
-  height: var(--ss-thumb);
-  border-radius: 9999px;
+  position: absolute;
+  top: 0;
+  left: calc(var(--ss-thumb) / -2);
+  box-sizing: border-box;
+  width: calc(100% + var(--ss-thumb));
+  height: 100%;
+  margin: 0;
+  padding: 0 0 13px;
   background: transparent;
+  outline: none;
   cursor: pointer;
-}
-
-.ss-year-slider:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
-.ss-year-slider-touch {
-  --ss-track: 5px;
-  height: 1.45rem;
   touch-action: pan-y;
 }
 
+/* No data for the chosen year */
+.ss-year-slider[data-empty] {
+  --ss-thumb-fill: #92400e;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --ss-thumb: 22px;
+  }
+
+  /* A taller target, reaching up over the caption */
+  .ss-year-slider {
+    top: -12px;
+    height: calc(100% + 12px);
+    padding-top: 12px;
+  }
+}
+
 .ss-year-slider::-webkit-slider-runnable-track {
-  height: var(--ss-track);
-  border-radius: 9999px;
+  height: var(--ss-thumb);
   background: transparent;
 }
 
 .ss-year-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
+  box-sizing: border-box;
   width: var(--ss-thumb);
   height: var(--ss-thumb);
-  margin-top: calc((var(--ss-track) - var(--ss-thumb)) / 2);
+  border: 3px solid #ffffff;
   border-radius: 9999px;
-  background: #ffffff;
-  border: 2px solid #166534;
+  background: var(--ss-thumb-fill, var(--ss-green));
   box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.14),
-    0 4px 10px rgba(15, 23, 42, 0.18),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  transition:
-    box-shadow 150ms ease,
-    border-color 150ms ease,
-    transform 150ms ease;
+    0 0 0 1px rgba(15, 23, 42, 0.16),
+    0 1px 4px rgba(15, 23, 42, 0.28);
+  transition: box-shadow var(--ss-duration) ease-out;
 }
 
-.ss-year-slider:hover::-webkit-slider-thumb {
-  border-color: #047857;
-  box-shadow:
-    0 2px 4px rgba(15, 23, 42, 0.16),
-    0 6px 14px rgba(15, 23, 42, 0.22),
-    0 0 0 4px rgba(16, 185, 129, 0.1),
-    inset 0 1px 0 rgba(255, 255, 255, 0.92);
-}
-
+.ss-year-slider:hover::-webkit-slider-thumb,
 .ss-year-slider:active::-webkit-slider-thumb {
-  transform: scale(0.96);
+  box-shadow:
+    0 0 0 1px var(--ss-green),
+    0 0 0 6px rgba(27, 127, 74, 0.14);
 }
 
 .ss-year-slider:focus-visible::-webkit-slider-thumb {
-  border-color: #047857;
   box-shadow:
-    0 2px 4px rgba(15, 23, 42, 0.16),
-    0 6px 14px rgba(15, 23, 42, 0.2),
-    0 0 0 4px rgba(16, 185, 129, 0.18),
-    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+    0 0 0 2px #ffffff,
+    0 0 0 4px var(--ss-green);
 }
 
 .ss-year-slider::-moz-range-track {
-  height: var(--ss-track);
-  border-radius: 9999px;
-  background: transparent;
-}
-
-.ss-year-slider::-moz-range-progress {
-  height: var(--ss-track);
-  border-radius: 9999px;
+  height: var(--ss-thumb);
   background: transparent;
 }
 
 .ss-year-slider::-moz-range-thumb {
+  box-sizing: border-box;
   width: var(--ss-thumb);
   height: var(--ss-thumb);
+  border: 3px solid #ffffff;
   border-radius: 9999px;
-  background: #ffffff;
-  border: 2px solid #166534;
+  background: var(--ss-thumb-fill, var(--ss-green));
   box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.14),
-    0 4px 10px rgba(15, 23, 42, 0.18),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  transition:
-    box-shadow 150ms ease,
-    border-color 150ms ease,
-    transform 150ms ease;
+    0 0 0 1px rgba(15, 23, 42, 0.16),
+    0 1px 4px rgba(15, 23, 42, 0.28);
+  transition: box-shadow var(--ss-duration) ease-out;
 }
 
-.ss-year-slider:hover::-moz-range-thumb {
-  border-color: #047857;
-  box-shadow:
-    0 2px 4px rgba(15, 23, 42, 0.16),
-    0 6px 14px rgba(15, 23, 42, 0.22),
-    0 0 0 4px rgba(16, 185, 129, 0.1),
-    inset 0 1px 0 rgba(255, 255, 255, 0.92);
-}
-
+.ss-year-slider:hover::-moz-range-thumb,
 .ss-year-slider:active::-moz-range-thumb {
-  transform: scale(0.96);
+  box-shadow:
+    0 0 0 1px var(--ss-green),
+    0 0 0 6px rgba(27, 127, 74, 0.14);
 }
 
 .ss-year-slider:focus-visible::-moz-range-thumb {
-  border-color: #047857;
   box-shadow:
-    0 2px 4px rgba(15, 23, 42, 0.16),
-    0 6px 14px rgba(15, 23, 42, 0.2),
-    0 0 0 4px rgba(16, 185, 129, 0.18),
-    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+    0 0 0 2px #ffffff,
+    0 0 0 4px var(--ss-green);
 }
 
 .ss-water {
@@ -168,9 +198,12 @@ body {
   pointer-events: none;
 }
 
-.ss-water > * {
-  position: relative;
-  z-index: 2;
+/* In a layer, so that the children's own z-index utilities decide their order. */
+@layer base {
+  .ss-water > * {
+    position: relative;
+    z-index: 2;
+  }
 }
 
 .ss-water::after {
@@ -188,6 +221,22 @@ body {
   .ss-water::after {
     opacity: 0.16;
   }
+}
+
+.ss-graticule {
+  fill: none;
+  stroke: #2b7391;
+  stroke-width: 1;
+}
+
+.ss-state {
+  outline: none;
+  transition: fill 200ms ease-out;
+}
+
+/* Fading fifty states for every year a drag passes costs more than drawing them. */
+[data-instant] > .ss-state {
+  transition: none;
 }
 
 .ss-loader-pulse {
@@ -239,5 +288,9 @@ body {
 
   .ss-loader-pulse {
     animation: none;
+  }
+
+  .ss-state {
+    transition: none;
   }
 }

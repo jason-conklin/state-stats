@@ -1,29 +1,31 @@
-'use client';
+"use client";
 
-import { geoAlbersUsa, geoPath, GeoPermissibleObjects } from "d3-geo";
-import { Feature, FeatureCollection, Geometry } from "geojson";
-import type { MouseEvent, PointerEventHandler, WheelEventHandler } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { MapTransform } from "./useMapZoom";
+import { RotateCcw } from "lucide-react";
+import type { FocusEvent, KeyboardEvent, MouseEvent, PointerEvent } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { MapGeometry, StateShape } from "@/lib/mapGeometry";
+import { COMPACT_MAP_WIDTH, fitMap, toSvgTransform } from "@/lib/mapLayout";
+import { formatMetricValue } from "@/lib/format";
+import { MapBackdrop } from "./MapBackdrop";
+import { MapTooltip } from "./MapTooltip";
+import { useMapZoom } from "./useMapZoom";
+import { useTooltipPosition } from "./useTooltipPosition";
 
 type Props = {
-  features: Feature<Geometry, { stateId?: string; name?: string; abbreviation?: string }>[];
+  geometry: MapGeometry;
   valuesByStateId: Record<string, number | null>;
+  rankByStateId: Record<string, number>;
+  stateCount: number;
+  unit?: string;
   colorScale: (value: number | null) => string;
-  onHover: (stateId: string | null, position?: { x: number; y: number }) => void;
-  onClick: (stateId: string) => void;
   selectedYear: number;
-  hoveredStateId?: string | null;
-  pinnedStateId?: string | null;
-  transform?: MapTransform;
-  isPanning?: boolean;
-  onWheel?: WheelEventHandler<SVGSVGElement>;
-  onPointerDown?: PointerEventHandler<SVGSVGElement>;
-  onPointerMove?: PointerEventHandler<SVGSVGElement>;
-  onPointerUp?: PointerEventHandler<SVGSVGElement>;
-  onPointerCancel?: PointerEventHandler<SVGSVGElement>;
-  consumeClickSuppressed?: () => boolean;
+  isDraggingYear: boolean;
+  pinnedStateId: string | null;
+  onStateClick: (stateId: string) => void;
 };
+
+// Long enough to cross a strait or a border without the tooltip blinking off and on.
+const HOVER_GRACE_MS = 80;
 
 type RgbColor = {
   r: number;
@@ -85,276 +87,291 @@ function getStateBorderStyle(fill: string) {
   return getRelativeLuminance(rgb) >= PALE_FILL_LUMINANCE_THRESHOLD ? PALE_STATE_BORDER : DEFAULT_STATE_BORDER;
 }
 
-export function USChoropleth({
-  features,
-  valuesByStateId,
-  colorScale,
-  onHover,
-  onClick,
-  selectedYear,
-  hoveredStateId,
-  pinnedStateId,
-  transform,
-  isPanning = false,
-  onWheel,
-  onPointerDown,
-  onPointerMove,
-  onPointerUp,
-  onPointerCancel,
-  consumeClickSuppressed,
-}: Props) {
-  const svgRef = useRef<SVGSVGElement | null>(null);
-  const [viewport, setViewport] = useState({ width: 960, height: 560 });
+function getStateId(target: EventTarget): string | null {
+  return target instanceof Element ? target.getAttribute("data-state-id") : null;
+}
 
-  useEffect(() => {
-    const svg = svgRef.current;
-    if (!svg) return;
+type StateShapesProps = {
+  states: StateShape[];
+  valuesByStateId: Record<string, number | null>;
+  colorScale: (value: number | null) => string;
+  unit?: string;
+};
+
+/** The fifty states. Renders only when their colors change, not on hover, zoom or resize. */
+const StateShapes = memo(function StateShapes({ states, valuesByStateId, colorScale, unit }: StateShapesProps) {
+  return states.map(({ id, name, d }) => {
+    const value = valuesByStateId[id] ?? null;
+    const fill = colorScale(value);
+    const border = getStateBorderStyle(fill);
+
+    return (
+      <path
+        key={id}
+        data-state-id={id}
+        d={d}
+        fill={fill}
+        stroke={border.stroke}
+        strokeOpacity={border.strokeOpacity}
+        strokeWidth={border.strokeWidth}
+        vectorEffect="non-scaling-stroke"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        className="ss-state"
+        tabIndex={0}
+        role="button"
+        aria-label={`${name}: ${formatMetricValue(value, unit)}`}
+      />
+    );
+  });
+});
+
+export const USChoropleth = memo(function USChoropleth({
+  geometry,
+  valuesByStateId,
+  rankByStateId,
+  stateCount,
+  unit,
+  colorScale,
+  selectedYear,
+  isDraggingYear,
+  pinnedStateId,
+  onStateClick,
+}: Props) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [viewport, setViewport] = useState({ width: 960, height: 560 });
+  const {
+    transform: zoom,
+    hasFinePointer,
+    isPanning,
+    isZoomed,
+    reset: resetZoom,
+    handlePointerDown: startPan,
+    handlePointerMove: movePan,
+    handlePointerUp: endPan,
+    handlePointerCancel: cancelPan,
+    consumeClickSuppressed,
+  } = useMapZoom({ containerRef });
+  const { tooltipRef, moveTo: moveTooltipTo } = useTooltipPosition(containerRef);
+
+  // The last hovered state stays set while the tooltip fades out.
+  const [hover, setHover] = useState<{ stateId: string | null; isVisible: boolean }>({
+    stateId: null,
+    isVisible: false,
+  });
+  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isTouchRef = useRef(false);
+
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
 
     const updateSize = () => {
-      const rect = svg.getBoundingClientRect();
-      const width = Math.max(1, Math.round(rect.width));
-      const height = Math.max(1, Math.round(rect.height));
+      const width = Math.max(1, container.clientWidth);
+      const height = Math.max(1, container.clientHeight);
       setViewport((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
     };
 
     updateSize();
     const observer = new ResizeObserver(updateSize);
-    observer.observe(svg);
+    observer.observe(container);
     return () => observer.disconnect();
   }, []);
 
-  const { path, projection } = useMemo(() => {
-    const projection = geoAlbersUsa();
-    const { width, height } = viewport;
-    const isMobileViewport = width < 640;
-    const isDesktopViewport = width >= 768;
-    const padding = Math.max(12, Math.min(24, Math.round(Math.min(width, height) * 0.03)));
-    const topInset = isDesktopViewport
-      ? padding + Math.max(52, Math.min(88, Math.round(height * 0.09)))
-      : padding;
-    const fallbackProjection = () =>
-      projection.scale(Math.min(width, height) * 2.15).translate([Math.round(width / 2), Math.round(height / 2)]);
+  const cancelHide = useCallback(() => {
+    if (hideTimerRef.current === null) return;
+    clearTimeout(hideTimerRef.current);
+    hideTimerRef.current = null;
+  }, []);
 
-    let collection: FeatureCollection<Geometry> | null = null;
+  const showState = useCallback(
+    (stateId: string, x: number, y: number) => {
+      cancelHide();
+      moveTooltipTo(x, y);
+      setHover((prev) => (prev.isVisible && prev.stateId === stateId ? prev : { stateId, isVisible: true }));
+    },
+    [cancelHide, moveTooltipTo],
+  );
 
-    if (!features.length) {
-      fallbackProjection();
-    } else {
-      try {
-        collection = { type: "FeatureCollection", features } as FeatureCollection<Geometry>;
-        projection.fitExtent(
-          [
-            [padding, topInset],
-            [Math.max(padding + 1, width - padding), Math.max(padding + 1, height - padding)],
-          ],
-          collection as unknown as GeoPermissibleObjects,
-        );
-      } catch {
-        fallbackProjection();
-      }
-    }
+  const hideState = useCallback(() => {
+    cancelHide();
+    setHover((prev) => (prev.isVisible ? { ...prev, isVisible: false } : prev));
+  }, [cancelHide]);
 
-    let path = geoPath(projection);
+  const hideStateSoon = useCallback(() => {
+    if (hideTimerRef.current === null) hideTimerRef.current = setTimeout(hideState, HOVER_GRACE_MS);
+  }, [hideState]);
 
-    if (collection && isMobileViewport) {
-      const [[, minY]] = path.bounds(collection as unknown as GeoPermissibleObjects);
-      const desiredTop = Math.max(6, Math.round(padding * 0.5));
-      const deltaY = minY - desiredTop;
+  useEffect(() => cancelHide, [cancelHide]);
 
-      if (Number.isFinite(deltaY) && deltaY > 0) {
-        const [translateX, translateY] = projection.translate();
-        projection.translate([translateX, translateY - deltaY]);
-        path = geoPath(projection);
-      }
-    }
+  // The tooltip is anchored to the screen, so it goes once the page scrolls the map from under it.
+  useEffect(() => {
+    const handleScroll = (event: Event) => {
+      if (event.target instanceof Node && event.target.contains(containerRef.current)) hideState();
+    };
+    window.addEventListener("scroll", handleScroll, { capture: true, passive: true });
+    return () => window.removeEventListener("scroll", handleScroll, { capture: true });
+  }, [hideState]);
 
-    return { path, projection };
-  }, [features, viewport]);
+  const handlePointerDown = (event: PointerEvent<SVGSVGElement>) => {
+    isTouchRef.current = event.pointerType === "touch";
+    startPan(event);
+  };
 
-  // If the projection failed to initialize, don't render.
-  if (!projection) {
-    return null;
-  }
-
-  const mapTransform = transform ?? { scale: 1, x: 0, y: 0 };
-
-  const handleMouseEnter = (stateId: string | null) => (event: MouseEvent<SVGPathElement>) => {
+  const handlePointerMove = (event: PointerEvent<SVGSVGElement>) => {
+    movePan(event);
+    // Touch shows its tooltip on tap, so that scrolling over the map stays quiet.
+    if (event.pointerType === "touch") return;
     if (isPanning) {
-      onHover(null);
+      hideState();
       return;
     }
-    const rect = (event.currentTarget.ownerSVGElement as SVGSVGElement)?.getBoundingClientRect();
-    const position = rect
-      ? {
-          x: event.clientX - rect.left,
-          y: event.clientY - rect.top,
-        }
-      : undefined;
-    onHover(stateId, position);
+
+    const stateId = getStateId(event.target);
+    if (stateId) {
+      showState(stateId, event.clientX, event.clientY);
+      return;
+    }
+    if (hover.isVisible) {
+      moveTooltipTo(event.clientX, event.clientY);
+      hideStateSoon();
+    }
   };
 
-  const preserveAspectRatio = viewport.width < 640 ? "xMidYMin meet" : "xMidYMid meet";
-  const isMobileViewport = viewport.width < 640;
-  const extrusionOffset = isMobileViewport ? 1.8 : 3;
-  const extrusionOpacity = isMobileViewport ? 0.16 : 0.22;
-  const sideOceanLabelSize = isMobileViewport ? 10 : 18;
-  const gulfLabelSize = isMobileViewport ? 9 : 14;
-  const getProjectedPoint = (longitude: number, latitude: number, fallbackX: number, fallbackY: number) => {
-    const projected = projection([longitude, latitude]);
-    return projected ?? [fallbackX, fallbackY];
+  const handleClick = (event: MouseEvent<SVGSVGElement>) => {
+    if (consumeClickSuppressed()) return;
+
+    const stateId = getStateId(event.target);
+    if (!stateId) {
+      hideState();
+      return;
+    }
+    if (isTouchRef.current) showState(stateId, event.clientX, event.clientY);
+    onStateClick(stateId);
   };
-  const [pacificLabelX, pacificLabelY] = getProjectedPoint(-127.2, 35.6, viewport.width * 0.08, viewport.height * 0.39);
-  const [atlanticLabelX, atlanticLabelY] = getProjectedPoint(
-    isMobileViewport ? -70.6 : -67.8,
-    36.2,
-    viewport.width * (isMobileViewport ? 0.89 : 0.93),
-    viewport.height * 0.4,
-  );
-  const [projectedGulfLabelX, projectedGulfLabelY] = getProjectedPoint(
-    -90,
-    29.5,
-    viewport.width * (isMobileViewport ? 0.66 : 0.62),
-    viewport.height * (isMobileViewport ? 0.4 : 0.78),
-  );
-  const gulfLabelX = isMobileViewport
-    ? projectedGulfLabelX + viewport.width * 0.02
-    : projectedGulfLabelX - viewport.width * 0.02;
-  const gulfLabelY = isMobileViewport
-    ? projectedGulfLabelY + Math.min(30, Math.max(20, viewport.width * 0.065))
-    : projectedGulfLabelY + Math.min(72, Math.max(48, viewport.height * 0.08));
-  const highlightedStateIds = Array.from(new Set([pinnedStateId, hoveredStateId].filter((id): id is string => Boolean(id))));
+
+  const handleFocus = (event: FocusEvent<SVGSVGElement>) => {
+    const stateId = getStateId(event.target);
+    if (!stateId || !event.target.matches(":focus-visible")) return;
+    const rect = event.target.getBoundingClientRect();
+    showState(stateId, rect.left + rect.width / 2, rect.top + rect.height / 2);
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<SVGSVGElement>) => {
+    if (event.key === "Escape") {
+      hideState();
+      return;
+    }
+    const stateId = getStateId(event.target);
+    if (!stateId || (event.key !== "Enter" && event.key !== " ")) return;
+    event.preventDefault();
+    onStateClick(stateId);
+  };
+
+  const isCompact = viewport.width < COMPACT_MAP_WIDTH;
+  const fit = useMemo(() => fitMap(geometry.bounds, viewport), [geometry.bounds, viewport]);
+  const fitTransform = toSvgTransform(fit);
+  const zoomTransform = toSvgTransform(zoom);
+  const viewBox = `0 0 ${viewport.width} ${viewport.height}`;
+
+  const toViewport = ([x, y]: [number, number]) => [fit.x + fit.scale * x, fit.y + fit.scale * y] as const;
+  const [pacificX, pacificY] = toViewport(geometry.labels.pacific);
+  const [atlanticX, atlanticY] = toViewport(isCompact ? geometry.labels.atlanticCompact : geometry.labels.atlantic);
+  const [gulfAnchorX, gulfAnchorY] = toViewport(geometry.labels.gulf);
+  const gulfX = gulfAnchorX + viewport.width * (isCompact ? 0.02 : -0.02);
+  const gulfY =
+    gulfAnchorY +
+    (isCompact
+      ? Math.min(30, Math.max(20, viewport.width * 0.065))
+      : Math.min(72, Math.max(48, viewport.height * 0.08)));
+  const sideLabelSize = isCompact ? 10 : 18;
+  const gulfLabelSize = isCompact ? 9 : 14;
+
+  const hoveredStateId = hover.isVisible ? hover.stateId : null;
+  const highlighted = geometry.states.filter(({ id }) => id === pinnedStateId || id === hoveredStateId);
 
   return (
-    <div className="relative h-full w-full">
+    <div ref={containerRef} className="relative h-full w-full">
+      <MapBackdrop
+        graticule={geometry.graticule}
+        outline={geometry.outline}
+        viewBox={viewBox}
+        fitTransform={fitTransform}
+        zoomTransform={zoomTransform}
+        isCompact={isCompact}
+      />
       <svg
-        ref={svgRef}
-        viewBox={`0 0 ${viewport.width} ${viewport.height}`}
-        role="img"
+        viewBox={viewBox}
+        role="group"
         aria-label={`Choropleth map of U.S. states for year ${selectedYear}`}
-        className="h-full w-full"
-        preserveAspectRatio={preserveAspectRatio}
-        onWheel={onWheel}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerCancel}
+        className="relative block h-full w-full"
+        preserveAspectRatio={isCompact ? "xMidYMin meet" : "xMidYMid meet"}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={endPan}
+        onPointerCancel={cancelPan}
+        onPointerLeave={hideStateSoon}
+        onClick={handleClick}
+        onFocus={handleFocus}
+        onBlur={hideStateSoon}
+        onKeyDown={handleKeyDown}
       >
-        <defs>
-          <filter id="ss-map-extrusion-shadow" x="-8%" y="-8%" width="116%" height="116%" colorInterpolationFilters="sRGB">
-            <feDropShadow dx="0" dy="1.5" stdDeviation="1.6" floodColor="#0f172a" floodOpacity="0.12" />
-          </filter>
-        </defs>
         <rect width="100%" height="100%" fill="transparent" />
-        <g
-          transform={`translate(${mapTransform.x} ${mapTransform.y}) scale(${mapTransform.scale})`}
-          className="[will-change:transform]"
-        >
+        <g transform={zoomTransform} className="[will-change:transform]">
           <g
-            className="map-extrusion-layer"
-            transform={`translate(0 ${extrusionOffset})`}
-            opacity={extrusionOpacity}
-            filter="url(#ss-map-extrusion-shadow)"
-            pointerEvents="none"
-            aria-hidden="true"
+            transform={fitTransform}
+            data-instant={isDraggingYear || undefined}
+            className={zoom.scale > 1.01 ? (isPanning ? "cursor-grabbing" : "cursor-grab") : "cursor-pointer"}
           >
-            {features.map((feat) => {
-              const stateId = (feat.id as string) ?? feat.properties?.stateId ?? "";
-              return <path key={`extrusion-${stateId}`} d={path(feat) ?? undefined} fill="#064e3b" stroke="none" />;
-            })}
+            <StateShapes
+              states={geometry.states}
+              valuesByStateId={valuesByStateId}
+              colorScale={colorScale}
+              unit={unit}
+            />
           </g>
-          <g className="map-main-layer">
-            {features.map((feat) => {
-              const stateId = (feat.id as string) ?? feat.properties?.stateId ?? "";
-              const value = valuesByStateId[stateId] ?? null;
-              const fill = colorScale(value);
-              const d = path(feat) ?? undefined;
-              const borderStyle = getStateBorderStyle(fill);
-
+          <g transform={fitTransform} fill="none" strokeLinejoin="round" pointerEvents="none" aria-hidden="true">
+            {highlighted.map(({ id, d }) => {
+              const strokeWidth = (id === hoveredStateId ? 2.25 : 2) * (isCompact ? 0.6 : 1);
               return (
-                <path
-                  key={stateId}
-                  d={d}
-                  fill={fill}
-                  stroke={borderStyle.stroke}
-                  strokeOpacity={borderStyle.strokeOpacity}
-                  strokeWidth={borderStyle.strokeWidth}
-                  vectorEffect="non-scaling-stroke"
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                  onMouseEnter={handleMouseEnter(stateId)}
-                  onMouseMove={handleMouseEnter(stateId)}
-                  onMouseLeave={handleMouseEnter(null)}
-                  onClick={() => {
-                    if (consumeClickSuppressed?.()) {
-                      return;
-                    }
-                    onClick(stateId);
-                  }}
-                  className={`outline-none focus:outline-none focus-visible:outline-none transition-[fill] duration-200 ease-out ${
-                    mapTransform.scale > 1.01 ? (isPanning ? "cursor-grabbing" : "cursor-grab") : "cursor-pointer"
-                  }`}
-                  tabIndex={0}
-                  role="button"
-                  aria-label={`${feat.properties?.name ?? stateId}: ${value ?? "No data"}`}
-                />
-              );
-            })}
-          </g>
-          <g className="hover-highlight-layer" pointerEvents="none" aria-hidden="true">
-            {highlightedStateIds.map((stateId) => {
-              const feat = features.find((feature) => {
-                const featureStateId = (feature.id as string) ?? feature.properties?.stateId ?? "";
-                return featureStateId === stateId;
-              });
-              if (!feat) return null;
-
-              const value = valuesByStateId[stateId] ?? null;
-              const fill = colorScale(value);
-              const borderStyle = getStateBorderStyle(fill);
-              const isPinned = stateId === pinnedStateId;
-              const isHovered = stateId === hoveredStateId;
-              const highlightStrokeWidth = isPinned && isHovered ? 2.8 : isHovered ? 2.45 : 2.25;
-
-              return (
-                <path
-                  key={`highlight-${stateId}`}
-                  d={path(feat) ?? undefined}
-                  fill="none"
-                  stroke={borderStyle.stroke}
-                  strokeOpacity={Math.min(1, borderStyle.strokeOpacity + 0.08)}
-                  strokeWidth={highlightStrokeWidth}
-                  vectorEffect="non-scaling-stroke"
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                />
+                <g key={id}>
+                  <path
+                    d={d}
+                    stroke="#0a3d2d"
+                    strokeOpacity={0.6}
+                    strokeWidth={strokeWidth + (isCompact ? 1.2 : 2)}
+                    vectorEffect="non-scaling-stroke"
+                  />
+                  <path d={d} stroke="#ffffff" strokeWidth={strokeWidth} vectorEffect="non-scaling-stroke" />
+                </g>
               );
             })}
           </g>
           <g pointerEvents="none" aria-hidden="true">
             <text
-              x={pacificLabelX}
-              y={pacificLabelY}
-              transform={`rotate(-90 ${pacificLabelX} ${pacificLabelY})`}
+              x={pacificX}
+              y={pacificY}
+              transform={`rotate(-90 ${pacificX} ${pacificY})`}
               textAnchor="middle"
-              style={{ fontSize: sideOceanLabelSize }}
+              style={{ fontSize: sideLabelSize }}
               className="select-none fill-sky-950/20 font-serif italic tracking-[0.1em] drop-shadow-[0_1px_1px_rgba(255,255,255,0.2)] sm:fill-sky-950/30 sm:tracking-[0.18em]"
             >
               Pacific Ocean
             </text>
             <text
-              x={atlanticLabelX}
-              y={atlanticLabelY}
-              transform={`rotate(90 ${atlanticLabelX} ${atlanticLabelY})`}
+              x={atlanticX}
+              y={atlanticY}
+              transform={`rotate(90 ${atlanticX} ${atlanticY})`}
               textAnchor="middle"
-              style={{ fontSize: sideOceanLabelSize }}
+              style={{ fontSize: sideLabelSize }}
               className="select-none fill-sky-950/20 font-serif italic tracking-[0.1em] drop-shadow-[0_1px_1px_rgba(255,255,255,0.2)] sm:fill-sky-950/30 sm:tracking-[0.18em]"
             >
               Atlantic Ocean
             </text>
             <text
-              x={gulfLabelX}
-              y={gulfLabelY}
-              transform={`rotate(-10 ${gulfLabelX} ${gulfLabelY})`}
+              x={gulfX}
+              y={gulfY}
+              transform={`rotate(-10 ${gulfX} ${gulfY})`}
               textAnchor="middle"
               style={{ fontSize: gulfLabelSize }}
               className="select-none fill-sky-950/25 font-serif italic tracking-[0.08em] drop-shadow-[0_1px_1px_rgba(255,255,255,0.2)] sm:fill-sky-950/30 sm:tracking-[0.14em]"
@@ -364,6 +381,26 @@ export function USChoropleth({
           </g>
         </g>
       </svg>
+
+      <MapTooltip
+        ref={tooltipRef}
+        isVisible={hover.isVisible}
+        stateName={geometry.states.find(({ id }) => id === hover.stateId)?.name ?? ""}
+        value={formatMetricValue(hover.stateId ? valuesByStateId[hover.stateId] : null, unit)}
+        rank={hover.stateId ? rankByStateId[hover.stateId] : undefined}
+        stateCount={stateCount}
+      />
+
+      {hasFinePointer && isZoomed ? (
+        <button
+          type="button"
+          onClick={resetZoom}
+          className="absolute left-4 top-4 z-20 inline-flex items-center gap-2 rounded-xl border border-slate-200/90 bg-white/92 px-3 py-2 text-xs font-medium text-slate-700 shadow-[0_6px_18px_rgba(15,23,42,0.08)] backdrop-blur-sm transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 focus-visible:ring-offset-1 focus-visible:ring-offset-transparent"
+        >
+          <RotateCcw className="h-4 w-4 shrink-0" aria-hidden />
+          Reset view
+        </button>
+      ) : null}
     </div>
   );
-}
+});

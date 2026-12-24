@@ -1,9 +1,20 @@
 type MetricDisplayMode = "raw" | "indexed";
 
+// Building a formatter costs far more than using one.
+const numberFormatters = new Map<number, Intl.NumberFormat>();
+const usdFormatter = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 0,
+});
+
 function formatNumber(value: number, maximumFractionDigits = 1) {
-  return new Intl.NumberFormat("en-US", {
-    maximumFractionDigits,
-  }).format(value);
+  let formatter = numberFormatters.get(maximumFractionDigits);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat("en-US", { maximumFractionDigits });
+    numberFormatters.set(maximumFractionDigits, formatter);
+  }
+  return formatter.format(value);
 }
 
 function formatCompactMagnitude(value: number, maximumFractionDigits = 1) {
@@ -89,11 +100,7 @@ export function formatMetricValue(
   }
 
   if (normalizedUnit === "usd") {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-      maximumFractionDigits: 0,
-    }).format(value);
+    return usdFormatter.format(value);
   }
 
   if (unit === "%" || normalizedUnit === "percent") {
@@ -101,30 +108,30 @@ export function formatMetricValue(
   }
 
   if (normalizedUnit === "°f" || normalizedUnit === "f" || normalizedUnit === "fahrenheit") {
-    return `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(value)}°F`;
+    return `${formatNumber(value, 1)}°F`;
   }
 
   if (normalizedUnit === "in" || normalizedUnit === "inch" || normalizedUnit === "inches") {
-    return `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(value)} in`;
+    return `${formatNumber(value, 1)} in`;
   }
 
   if (normalizedUnit === "events" || normalizedUnit === "event") {
-    return `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(value)} events`;
+    return `${formatNumber(value, 0)} events`;
   }
 
   if (normalizedUnit === "people") {
-    return `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(value)} people`;
+    return `${formatNumber(value, 0)} people`;
   }
 
   if (normalizedUnit === "years" || normalizedUnit === "year") {
-    return `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(value)} years`;
+    return `${formatNumber(value, 1)} years`;
   }
 
-  return `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(value)}${unit ? ` ${unit}` : ""}`;
+  return `${formatNumber(value, 1)}${unit ? ` ${unit}` : ""}`;
 }
 
 export function formatLegendValue(value: number) {
-  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(value);
+  return formatNumber(value, 0);
 }
 
 export function formatDateTime(date: Date | string | null | undefined) {

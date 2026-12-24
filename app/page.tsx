@@ -1,7 +1,8 @@
 import { MapExplorer } from "@/components/map/MapExplorer";
 import type { Metadata } from "next";
+import { cacheQuery } from "@/lib/dataCache";
 import { prisma } from "@/lib/db";
-import { getUSStateFeatures } from "@/lib/mapData";
+import { getMapGeometry } from "@/lib/mapGeometry";
 import { states as stateList } from "@/lib/states";
 import { ensureCatalog } from "@/lib/metrics";
 
@@ -33,7 +34,7 @@ export const runtime = "nodejs";
 async function loadMapData() {
   const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
   const maxRetries = 2;
-  for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+  for (let attempt = 0; ; attempt += 1) {
     try {
       await ensureCatalog(prisma);
 
@@ -109,18 +110,20 @@ async function loadMapData() {
         defaultMetricId,
         defaultYear,
       };
-    } catch {
-      if (attempt === maxRetries) {
-        return null;
-      }
+    } catch (error) {
+      if (attempt === maxRetries) throw error;
       await sleep(400);
     }
   }
-  return null;
 }
 
+const getMapData = cacheQuery("map-data", loadMapData);
+
 export default async function Home() {
-  const mapData: Awaited<ReturnType<typeof loadMapData>> | null = await loadMapData();
+  const mapData = await getMapData().catch((error) => {
+    console.error("Home: map data unavailable.", error);
+    return null;
+  });
 
   if (!mapData) {
     return (
@@ -134,11 +137,6 @@ export default async function Home() {
   }
 
   const { metrics, defaultMetricId, defaultYear } = mapData;
-  const features = getUSStateFeatures().filter((feature) => {
-    const featureStateId =
-      feature.properties?.stateId ?? String(feature.id ?? "").padStart(2, "0");
-    return !EXCLUDED_STATE_IDS.has(featureStateId);
-  });
 
   return (
     <section className="relative h-full w-full">
@@ -147,7 +145,7 @@ export default async function Home() {
         defaultMetricId={defaultMetricId}
         defaultYear={defaultYear}
         states={mapStates}
-        features={features}
+        geometry={getMapGeometry(EXCLUDED_STATE_IDS)}
       />
     </section>
   );

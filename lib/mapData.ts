@@ -1,7 +1,7 @@
 import { Feature, Geometry, FeatureCollection } from "geojson";
-import { feature } from "topojson-client";
+import { feature, merge } from "topojson-client";
 import { states as stateList } from "./states";
-import type { Topology } from "topojson-specification";
+import type { GeometryCollection, MultiPolygon, Polygon, Topology } from "topojson-specification";
 
 // Import the TopoJSON for US states and convert to GeoJSON features once at module load.
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -35,4 +35,14 @@ const featuresWithMetadata: Feature<Geometry, { stateId: string; name?: string; 
 export function getUSStateFeatures() {
   // Return a shallow copy to avoid accidental mutations downstream.
   return featuresWithMetadata.map((feat) => ({ ...feat }));
+}
+
+/** The given states merged into a single shape, without the borders between them. */
+export function getUSOutline(stateIds: string[]) {
+  const included = new Set(stateIds);
+  const { geometries } = topology.objects.states as GeometryCollection;
+  return merge(
+    topology,
+    geometries.filter((geometry) => included.has(String(geometry.id ?? "").padStart(2, "0"))) as (Polygon | MultiPolygon)[],
+  );
 }

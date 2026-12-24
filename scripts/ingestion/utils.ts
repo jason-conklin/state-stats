@@ -3,6 +3,7 @@ import { IngestionRun, IngestionStatus, Metric, Prisma, PrismaClient } from "@pr
 import { prisma } from "../../lib/db";
 import { dataSources, metrics } from "../../lib/metrics";
 import { states } from "../../lib/states";
+import { refreshSite } from "./refreshSite";
 
 type DataSourceConfig = {
   id: string;
@@ -424,4 +425,6 @@ export async function completeIngestionRun(
       );
     });
   }
+
+  await refreshSite();
 }
