@@ -5,6 +5,9 @@ type Bounds = [[number, number], [number, number]];
 
 export const COMPACT_MAP_WIDTH = 640;
 const DESKTOP_MAP_WIDTH = 768;
+/** The legend, the pinned state and the data table button, which share the area below the map on phones. */
+const PHONE_CONTROLS_HEIGHT = 310;
+const PHONE_MIN_GAP = 6;
 
 /** Fits the map's fixed frame into the viewport, clear of the controls over its top edge. */
 export function fitMap([[x0, y0], [x1, y1]]: Bounds, { width, height }: Size): Transform {
@@ -19,9 +22,12 @@ export function fitMap([[x0, y0], [x1, y1]]: Bounds, { width, height }: Size): T
   const centeredY = top + (availableHeight - scale * (y0 + y1)) / 2;
   if (width >= COMPACT_MAP_WIDTH) return { scale, x, y: centeredY };
 
-  // On phones the map sits at the top, right under the controls.
-  const topAlignedY = Math.max(6, Math.round(padding * 0.5)) - scale * y0;
-  return { scale, x, y: Math.min(centeredY, topAlignedY) };
+  return { scale, x, y: phoneGap(scale * (y1 - y0), height) - scale * y0 };
+}
+
+/** Phones have height to spare. It is shared evenly: above the map, below it, and below the legend. */
+function phoneGap(mapHeight: number, height: number) {
+  return Math.max(PHONE_MIN_GAP, Math.round((height - mapHeight - PHONE_CONTROLS_HEIGHT) / 3));
 }
 
 export type LegendLayout = { x: number; y: number; coversMap: boolean };
@@ -40,6 +46,11 @@ const TYPICAL_LEGEND_HEIGHT = 124;
  */
 export function placeLegend(bounds: Bounds, westernOutline: [number, number][], size: Size): LegendLayout {
   const { scale, x, y } = fitMap(bounds, size);
+  if (size.width < COMPACT_MAP_WIDTH) {
+    const gap = phoneGap(scale * (bounds[1][1] - bounds[0][1]), size.height);
+    return { x: LEGEND_X, y: Math.round(y + scale * bounds[1][1]) + gap, coversMap: false };
+  }
+
   const belowMap = Math.round(y + scale * bounds[1][1]) + LEGEND_GAP;
   const lowest = size.height - LEGEND_HEIGHT;
   if (belowMap <= lowest) return { x: LEGEND_X, y: belowMap, coversMap: false };

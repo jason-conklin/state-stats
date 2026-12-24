@@ -9,7 +9,7 @@ import { useMediaQuery } from "./useMediaQuery";
 import { createMetricColorScale } from "@/lib/mapScales";
 import { formatMetricValue } from "@/lib/format";
 import type { MapGeometry } from "@/lib/mapGeometry";
-import { COMPACT_MAP_WIDTH, placeLegend, type LegendLayout } from "@/lib/mapLayout";
+import { placeLegend, type LegendLayout } from "@/lib/mapLayout";
 import { StateInfo } from "@/lib/types";
 import { DataTablePanel } from "./DataTablePanel";
 import { MapToolbar } from "./MapToolbar";
@@ -232,10 +232,7 @@ export function MapExplorer({ metrics, defaultMetricId, defaultYear, states, geo
     const updateLegend = () => {
       if (legendWasDraggedRef.current) return;
       const size = { width: container.clientWidth, height: container.clientHeight };
-      const next =
-        window.innerWidth < COMPACT_MAP_WIDTH
-          ? { x: 12, y: 245, coversMap: false }
-          : placeLegend(geometry.bounds, geometry.westernOutline, size);
+      const next = placeLegend(geometry.bounds, geometry.westernOutline, size);
       setLegendLayout((prev) =>
         prev && prev.x === next.x && prev.y === next.y && prev.coversMap === next.coversMap ? prev : next,
       );
@@ -291,10 +288,11 @@ export function MapExplorer({ metrics, defaultMetricId, defaultYear, states, geo
   }, [setTableOpen]);
 
   return (
-    <div className="w-full min-h-[100svh] bg-sky-100 md:h-[calc(100vh-0px)] md:min-h-0 md:bg-slate-50">
-      <section className="relative w-full min-h-[100svh] md:h-full md:min-h-0">
+    // On phones the fixed header takes the first 3rem of the screen.
+    <div className="w-full min-h-[calc(100svh-3rem)] sm:min-h-[100svh] bg-sky-100 md:h-[calc(100vh-0px)] md:min-h-0 md:bg-slate-50">
+      <section className="relative w-full min-h-[calc(100svh-3rem)] sm:min-h-[100svh] md:h-full md:min-h-0">
         <div
-          className={`relative flex min-h-[100svh] w-full flex-col overflow-clip ss-water transition-[padding] duration-200 motion-reduce:transition-none md:h-[calc(100vh-0px)] md:min-h-0 ${
+          className={`relative flex min-h-[calc(100svh-3rem)] w-full sm:min-h-[100svh] flex-col overflow-clip ss-water transition-[padding] duration-200 motion-reduce:transition-none md:h-[calc(100vh-0px)] md:min-h-0 ${
             isTableOpen ? "md:pr-[392px]" : "md:pr-0"
           }`}
         >
@@ -319,7 +317,7 @@ export function MapExplorer({ metrics, defaultMetricId, defaultYear, states, geo
 
           <div className="relative z-10 w-full flex-1 min-h-[68svh] bg-transparent sm:min-h-0" ref={mapContainerRef}>
             {colorScale ? (
-              <div className="relative h-full">
+              <div className="absolute inset-0">
                 <USChoropleth
                   geometry={geometry}
                   valuesByStateId={valuesByStateId}
@@ -338,7 +336,8 @@ export function MapExplorer({ metrics, defaultMetricId, defaultYear, states, geo
             {/* Legend */}
             {legendLayout ? (
               <div
-                className="pointer-events-auto absolute z-10 w-48 max-w-[calc(100vw-2rem)] sm:w-60 sm:max-w-full"
+                // On phones it leaves room for the pinned state to its right.
+                className="pointer-events-auto absolute z-10 w-[clamp(7.5rem,100vw-13rem,12rem)] sm:w-60 sm:max-w-full"
                 style={{ left: legendLayout.x, top: legendLayout.y }}
               >
                 <div className="relative">
@@ -369,7 +368,7 @@ export function MapExplorer({ metrics, defaultMetricId, defaultYear, states, geo
             ) : null}
 
             {/* Pinned */}
-              <div className="pointer-events-auto absolute bottom-28 right-2 z-10 max-w-full sm:bottom-4 sm:right-4">
+              <div className="pointer-events-auto absolute bottom-16 right-3 z-10 max-w-full sm:bottom-4 sm:right-4">
                 {pinnedCard && pinnedCard.state ? (
                   <>
                     <div className="flex w-44 flex-col gap-1.5 rounded-xl border border-[color:var(--ss-green-mid)]/30 bg-white/95 p-2.5 text-xs shadow-md backdrop-blur sm:hidden">
@@ -446,7 +445,7 @@ export function MapExplorer({ metrics, defaultMetricId, defaultYear, states, geo
                 )}
               </div>
 
-              <div className="pointer-events-auto absolute bottom-12 left-1/2 z-10 -translate-x-1/2 sm:hidden">
+              <div className="pointer-events-auto absolute bottom-4 left-1/2 z-10 -translate-x-1/2 sm:hidden">
                 <button
                   type="button"
                   onClick={handleViewMobileDataTable}

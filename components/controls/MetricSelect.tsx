@@ -586,7 +586,7 @@ export function MetricSelect({
           }}
           className={
             isToolbar
-              ? "ss-control flex h-full min-h-[3.25rem] w-full items-center gap-3 px-3 text-left"
+              ? "ss-control flex h-full min-h-[3.25rem] w-full items-center gap-2 px-2.5 text-left @[22.5rem]/toolbar:gap-3 @[22.5rem]/toolbar:px-3"
               : isStealth
               ? `group inline-flex w-full cursor-pointer items-center justify-between gap-1.5 rounded-lg border text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${
                   isOpen
@@ -601,10 +601,11 @@ export function MetricSelect({
               <span className="shrink-0 text-accent">{getMetricIcon(selectedMetric?.id ?? "", "h-5 w-5")}</span>
               <span className="@container/metric min-w-0 flex-1">
                 <span className="block text-[11px] font-medium leading-4 text-ink-muted">Metric</span>
-                {/* On the same baseline as the year. In a narrow bar the name wraps instead. */}
-                <span className="flex min-h-7 items-baseline gap-1.5 @[12.5rem]/metric:pt-1">
-                  <span className="line-clamp-2 min-w-0 text-sm font-semibold leading-4 text-ink @[12.5rem]/metric:line-clamp-1 @[12.5rem]/metric:leading-5">{selectedMetric?.name ?? "Select metric"}</span>
-                  <span className="hidden shrink-0 text-xs text-ink-muted @[12.5rem]/metric:inline">{getUnitLabel(selectedMetric?.unit)}</span>
+                {/* On the same baseline as the year. Each step is where the longest name fits: first on
+                    one line instead of two, then with its unit. */}
+                <span className="flex min-h-7 items-center gap-1.5 @[12.125rem]/metric:items-baseline @[12.125rem]/metric:pt-1">
+                  <span className="line-clamp-2 min-w-0 text-sm font-semibold leading-4 text-ink @[12.125rem]/metric:line-clamp-1 @[12.125rem]/metric:leading-5">{selectedMetric?.name ?? "Select metric"}</span>
+                  <span className="hidden shrink-0 text-xs text-ink-muted @[13.25rem]/metric:inline">{getUnitLabel(selectedMetric?.unit)}</span>
                 </span>
               </span>
             </>
