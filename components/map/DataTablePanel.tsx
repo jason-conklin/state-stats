@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUpDown, Check, ChevronDown, Copy, Search, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MetricSelect, type MetricOption } from "@/components/controls/MetricSelect";
 
 type TableRow = {
@@ -13,6 +13,8 @@ type TableRow = {
 };
 
 type Props = {
+  /** Inline sits in the page below the map. The overlay floats over it and can be closed. */
+  variant: "inline" | "overlay";
   year: number;
   rows: TableRow[];
   metrics: MetricOption[];
@@ -21,9 +23,8 @@ type Props = {
   metricName?: string;
   metricUnit?: string | null;
   selectedStateId?: string | null;
-  isOpen: boolean;
-  onToggle: () => void;
-  showLauncher?: boolean;
+  isOpen?: boolean;
+  onClose?: () => void;
 };
 
 type SortMode = "rank_asc" | "rank_desc";
@@ -54,7 +55,8 @@ function slugifyMetricName(value: string): string {
   return slug || "metric";
 }
 
-export function DataTablePanel({
+export const DataTablePanel = memo(function DataTablePanel({
+  variant,
   year,
   rows,
   metrics,
@@ -63,9 +65,8 @@ export function DataTablePanel({
   metricName,
   metricUnit,
   selectedStateId,
-  isOpen,
-  onToggle,
-  showLauncher = true,
+  isOpen = false,
+  onClose,
 }: Props) {
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const rowRefs = useRef<Record<string, HTMLTableRowElement | null>>({});
@@ -112,7 +113,11 @@ export function DataTablePanel({
 
   useEffect(() => {
     if (isOpen && selectedStateId && rowRefs.current[selectedStateId]) {
-      rowRefs.current[selectedStateId]?.scrollIntoView({ block: "center", behavior: "smooth" });
+      const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      rowRefs.current[selectedStateId]?.scrollIntoView({
+        block: "center",
+        behavior: prefersReducedMotion ? "auto" : "smooth",
+      });
     }
   }, [isOpen, selectedStateId, visibleRows]);
 
@@ -150,10 +155,10 @@ export function DataTablePanel({
     [],
   );
 
-  const handlePanelToggle = useCallback(() => {
+  const handleClose = useCallback(() => {
     setActiveExportMenu(null);
-    onToggle();
-  }, [onToggle]);
+    onClose?.();
+  }, [onClose]);
 
   const secondaryUnit = selectedMetric?.unit ?? metricUnit;
   const secondaryLine = secondaryUnit ? `State values • ${secondaryUnit}` : "State values";
@@ -248,7 +253,7 @@ export function DataTablePanel({
 
   return (
     <>
-      {/* Mobile: inline section below the map */}
+      {variant === "inline" ? (
       <div className="w-full px-4 pb-10 pt-2 md:hidden">
         <div className="w-full overflow-hidden rounded-t-3xl border border-slate-200/90 bg-white/95 shadow-lg">
           <div className="border-b border-slate-200/80 px-4 py-3">
@@ -431,20 +436,8 @@ export function DataTablePanel({
           </div>
         </div>
       </div>
-
-      {/* Desktop overlay behavior remains */}
+      ) : (
       <div className="pointer-events-none hidden md:fixed md:inset-y-4 md:right-4 md:left-auto md:z-30 md:flex md:flex-col md:items-end md:justify-start">
-        {!isOpen && showLauncher ? (
-          <button
-            type="button"
-            onClick={handlePanelToggle}
-            aria-expanded={isOpen}
-            className="pointer-events-auto mb-2 rounded-full border border-slate-200/90 bg-white/85 px-3 py-2 text-xs font-medium text-slate-700 shadow-lg backdrop-blur-sm ring-1 ring-slate-100 hover:bg-white cursor-pointer"
-          >
-            Data table ▸
-          </button>
-        ) : null}
-
         {isOpen ? (
           <div className="pointer-events-auto w-[360px] max-h-[calc(100vh-32px)]">
             <div className="flex h-full max-h-[calc(100vh-32px)] flex-col overflow-hidden rounded-3xl border border-white/45 bg-white/86 shadow-[0_18px_40px_rgba(15,23,42,0.22)] backdrop-blur-xl ring-1 ring-slate-200/70">
@@ -477,7 +470,7 @@ export function DataTablePanel({
                   </div>
                   <button
                     type="button"
-                    onClick={handlePanelToggle}
+                    onClick={handleClose}
                     aria-label="Close data table"
                     className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white/90 text-slate-600 shadow-sm transition-colors hover:bg-white hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 cursor-pointer"
                   >
@@ -647,6 +640,7 @@ export function DataTablePanel({
           </div>
         ) : null}
       </div>
+      )}
       {feedbackMessage ? (
         <div className="pointer-events-none fixed bottom-4 right-4 z-50 rounded-full border border-slate-200 bg-white/95 px-3 py-1.5 text-xs font-medium text-slate-700 shadow-lg backdrop-blur-sm">
           {feedbackMessage}
@@ -654,4 +648,4 @@ export function DataTablePanel({
       ) : null}
     </>
   );
-}
+});

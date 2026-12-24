@@ -146,49 +146,41 @@ export function getMetricConfigById(id: string | null | undefined) {
   return metrics.find((m) => m.id === id) ?? metrics.find((m) => m.isDefault) ?? metrics[0];
 }
 
+let catalogCheck: Promise<void> | null = null;
+
 /**
- * Ensure cataloged data sources and metrics exist in the database.
- * Safe to call at startup on the server.
+ * Ensure cataloged data sources and metrics exist in the database. Checks once per server process,
+ * and writes only the entries that are missing or have changed.
  */
-export async function ensureCatalog(prisma: PrismaClient) {
-  for (const source of dataSources) {
-    await prisma.dataSource.upsert({
-      where: { id: source.id },
-      update: {
-        name: source.name,
-        description: source.description,
-        homepageUrl: source.homepageUrl,
-        apiDocsUrl: source.apiDocsUrl,
-      },
-      create: {
-        id: source.id,
-        name: source.name,
-        description: source.description,
-        homepageUrl: source.homepageUrl,
-        apiDocsUrl: source.apiDocsUrl,
-      },
-    });
+export function ensureCatalog(prisma: PrismaClient): Promise<void> {
+  catalogCheck ??= syncCatalog(prisma).catch((error) => {
+    catalogCheck = null;
+    throw error;
+  });
+  return catalogCheck;
+}
+
+function isUpToDate<T extends object>(row: T | undefined, expected: Partial<T>): boolean {
+  return (
+    row !== undefined &&
+    (Object.keys(expected) as (keyof T)[]).every((key) => (row[key] ?? null) === (expected[key] ?? null))
+  );
+}
+
+export async function syncCatalog(prisma: PrismaClient) {
+  const [sourceRows, metricRows] = await Promise.all([prisma.dataSource.findMany(), prisma.metric.findMany()]);
+  const sourceById = new Map(sourceRows.map((row) => [row.id, row]));
+  const metricById = new Map(metricRows.map((row) => [row.id, row]));
+
+  for (const { id, name, description, homepageUrl, apiDocsUrl } of dataSources) {
+    const fields = { name, description, homepageUrl, apiDocsUrl };
+    if (isUpToDate(sourceById.get(id), fields)) continue;
+    await prisma.dataSource.upsert({ where: { id }, update: fields, create: { id, ...fields } });
   }
 
-  for (const metric of metrics) {
-    await prisma.metric.upsert({
-      where: { id: metric.id },
-      update: {
-        name: metric.name,
-        description: metric.description,
-        unit: metric.unit,
-        category: metric.category,
-        isDefault: Boolean(metric.isDefault),
-      },
-      create: {
-        id: metric.id,
-        name: metric.name,
-        description: metric.description,
-        unit: metric.unit,
-        category: metric.category,
-        isDefault: Boolean(metric.isDefault),
-        sourceId: metric.sourceId,
-      },
-    });
+  for (const { id, name, description, unit, category, isDefault, sourceId } of metrics) {
+    const fields = { name, description, unit, category, isDefault: Boolean(isDefault) };
+    if (isUpToDate(metricById.get(id), fields)) continue;
+    await prisma.metric.upsert({ where: { id }, update: fields, create: { id, ...fields, sourceId } });
   }
 }

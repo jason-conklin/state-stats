@@ -1,13 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { PointerEvent as ReactPointerEvent, RefObject, WheelEvent as ReactWheelEvent } from "react";
-
-export type MapTransform = {
-  scale: number;
-  x: number;
-  y: number;
-};
+import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
+import type { Transform as MapTransform } from "@/lib/mapLayout";
 
 type UseMapZoomOptions = {
   containerRef: RefObject<HTMLElement | null>;
@@ -133,14 +128,16 @@ export function useMapZoom({ containerRef, minScale = 1, maxScale = 4.5 }: UseMa
     animateTo(DEFAULT_TRANSFORM);
   }, [animateTo, minScale]);
 
-  const handleWheel = useCallback(
-    (event: ReactWheelEvent<SVGSVGElement>) => {
-      if (!hasFinePointer) return;
+  // React attaches wheel listeners as passive, which would leave a pinch zooming the whole page.
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || !hasFinePointer) return;
 
+    const handleWheel = (event: WheelEvent) => {
       event.preventDefault();
       cancelAnimation();
 
-      const rect = event.currentTarget.getBoundingClientRect();
+      const rect = container.getBoundingClientRect();
       const mouseX = event.clientX - rect.left;
       const mouseY = event.clientY - rect.top;
       const current = transformRef.current;
@@ -171,9 +168,11 @@ export function useMapZoom({ containerRef, minScale = 1, maxScale = 4.5 }: UseMa
 
       transformRef.current = next;
       setTransform(next);
-    },
-    [cancelAnimation, hasFinePointer, maxScale, minScale],
-  );
+    };
+
+    container.addEventListener("wheel", handleWheel, { passive: false });
+    return () => container.removeEventListener("wheel", handleWheel);
+  }, [cancelAnimation, containerRef, hasFinePointer, maxScale, minScale]);
 
   const handlePointerDown = useCallback(
     (event: ReactPointerEvent<SVGSVGElement>) => {
@@ -320,7 +319,6 @@ export function useMapZoom({ containerRef, minScale = 1, maxScale = 4.5 }: UseMa
     isPanning,
     isZoomed: transform.scale > minScale + ZOOM_EPSILON || !isZeroLike(transform.x) || !isZeroLike(transform.y),
     reset,
-    handleWheel,
     handlePointerDown,
     handlePointerMove,
     handlePointerUp: endPan,

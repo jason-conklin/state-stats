@@ -92,16 +92,18 @@ export default async function RootLayout({
 }>) {
   let statusText = "Live data auto-ingestion: status unavailable — database unreachable.";
   try {
-    const latestIngestion = await prisma.ingestionRun.findFirst({
-      where: { status: "success" },
-      include: { dataSource: true },
-      orderBy: [{ completedAt: "desc" }, { startedAt: "desc" }],
-    });
+    const [latestIngestion, maxYearAgg] = await Promise.all([
+      prisma.ingestionRun.findFirst({
+        where: { status: "success" },
+        include: { dataSource: true },
+        orderBy: [{ completedAt: "desc" }, { startedAt: "desc" }],
+      }),
+      prisma.observation.aggregate({ _max: { year: true } }),
+    ]);
 
     if (!latestIngestion) {
       statusText = "Live data auto-ingestion: No ingestions yet.";
     } else {
-      const maxYearAgg = await prisma.observation.aggregate({ _max: { year: true } });
       const maxObservationYear = maxYearAgg._max.year ?? null;
       const lastUpdatedAt = latestIngestion.completedAt ?? latestIngestion.startedAt;
       const lastUpdatedLabel = formatDateTime(lastUpdatedAt);

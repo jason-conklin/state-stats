@@ -1,7 +1,7 @@
 import { MapExplorer } from "@/components/map/MapExplorer";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/db";
-import { getUSStateFeatures } from "@/lib/mapData";
+import { getMapGeometry } from "@/lib/mapGeometry";
 import { states as stateList } from "@/lib/states";
 import { ensureCatalog } from "@/lib/metrics";
 
@@ -134,11 +134,6 @@ export default async function Home() {
   }
 
   const { metrics, defaultMetricId, defaultYear } = mapData;
-  const features = getUSStateFeatures().filter((feature) => {
-    const featureStateId =
-      feature.properties?.stateId ?? String(feature.id ?? "").padStart(2, "0");
-    return !EXCLUDED_STATE_IDS.has(featureStateId);
-  });
 
   return (
     <section className="relative h-full w-full">
@@ -147,7 +142,7 @@ export default async function Home() {
         defaultMetricId={defaultMetricId}
         defaultYear={defaultYear}
         states={mapStates}
-        features={features}
+        geometry={getMapGeometry(EXCLUDED_STATE_IDS)}
       />
     </section>
   );
