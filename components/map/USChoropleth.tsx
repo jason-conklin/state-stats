@@ -275,7 +275,8 @@ export const USChoropleth = memo(function USChoropleth({
   const viewBox = `0 0 ${viewport.width} ${viewport.height}`;
 
   const toViewport = ([x, y]: [number, number]) => [fit.x + fit.scale * x, fit.y + fit.scale * y] as const;
-  const [pacificX, pacificY] = toViewport(geometry.labels.pacific);
+  const [pacificAnchorX, pacificY] = toViewport(geometry.labels.pacific);
+  const pacificX = isCompact ? Math.max(12, pacificAnchorX) : pacificAnchorX;
   const [atlanticX, atlanticY] = toViewport(isCompact ? geometry.labels.atlanticCompact : geometry.labels.atlantic);
   const [gulfAnchorX, gulfAnchorY] = toViewport(geometry.labels.gulf);
   const gulfX = gulfAnchorX + viewport.width * (isCompact ? 0.02 : -0.02);

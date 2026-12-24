@@ -34,9 +34,17 @@ test("fitting the prepared geometry matches projecting it for the viewport", () 
   }
 });
 
-test("on phones the map sits at the top of its area", () => {
-  const fit = fitMap(geometry.bounds, { width: 390, height: 600 });
-  assert.equal(Math.round(fit.y + fit.scale * geometry.bounds[0][1]), 6);
+test("on phones the spare height is shared above and below the map", () => {
+  const gaps = (width: number, height: number) => {
+    const fit = fitMap(geometry.bounds, { width, height });
+    const legend = placeLegend(geometry.bounds, geometry.westernOutline, { width, height });
+    assert.equal(legend.coversMap, false);
+    return [fit.y + fit.scale * geometry.bounds[0][1], legend.y - (fit.y + fit.scale * geometry.bounds[1][1])];
+  };
+
+  const [above, below] = gaps(390, 660);
+  assert.ok(above > 30 && Math.abs(above - below) < 1, `${above} above, ${below} below`);
+  assert.deepEqual(gaps(390, 480).map(Math.round), [6, 6]);
 });
 
 test("the legend starts below the map where it fits, and always on screen", () => {

@@ -57,10 +57,12 @@ export function Legend(props: LegendProps) {
               style={{ backgroundImage: props.gradient }}
             />
             {legendTicks.length ? (
-              <div className="relative mt-1.5 h-7 text-[10px] text-slate-600">
+              <div className="@container/ticks relative mt-1.5 h-7 text-[10px] text-slate-600">
                 {legendTicks.map((tick, index) => {
                   const isFirst = index === 0;
                   const isLast = index === legendTicks.length - 1;
+                  // In a narrow legend this one would run into the maximum.
+                  const isCrowded = index === legendTicks.length - 2 && tick.offsetPct > 70;
                   return (
                     <span
                       key={`${tick.value}-${tick.offsetPct}`}
@@ -70,7 +72,7 @@ export function Legend(props: LegendProps) {
                           : isLast
                             ? "-translate-x-full text-right"
                             : "-translate-x-1/2 text-center"
-                      }`}
+                      } ${isCrowded ? "hidden @[9.5rem]/ticks:inline" : ""}`}
                       style={{ left: `${tick.offsetPct}%` }}
                     >
                       {formatLegendValue(tick.value)}
