@@ -1,0 +1,28 @@
+# Checks the live site after every production deployment. It only reads pages, so it needs no
+# database or secrets. Previews are left out because they sit behind Vercel's sign-in.
+name: Browser tests
+
+on:
+  deployment_status:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live-site:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production')
+    runs-on: ubuntu-latest # Comes with Chrome.
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run test:browser
+        env:
+          BASE_URL: https://www.statestats.us

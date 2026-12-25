@@ -30,7 +30,7 @@ pnpm db:generate          # generates the Prisma client
 ### Tests
 
 - `npm test` – unit tests
-- `npm run test:browser` – Compare page in Chrome, against `npm start` or the copy that `BASE_URL` points at
+- `npm run test:browser` – Compare page and loading screen in Chrome, against `npm start` or the copy that `BASE_URL` points at. GitHub Actions runs it on the live site after each production deployment
 
 ### Ingestion
 

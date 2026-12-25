@@ -13,21 +13,33 @@ const ANIMATION_FRAMES = [
 const FRAME_INTERVAL_MS = 110;
 const TOTAL_DURATION_MS = ANIMATION_FRAMES.length * FRAME_INTERVAL_MS;
 
+/**
+ * "hidden" takes the loader out of the page's layout, which also ends its animations. Its images stay
+ * in the document, so they are ready for the next time.
+ */
+export type LoaderPhase = "visible" | "fading" | "hidden";
+
 type Props = {
-  visible?: boolean;
+  phase?: LoaderPhase;
+  /** Called when the fade has really finished, however busy the browser is with the new page. */
+  onFadedOut?: () => void;
   message?: string;
 };
 
 export function StateStatsLoader({
-  visible = true,
+  phase = "visible",
+  onFadedOut,
   message = "Loading StateStats...",
 }: Props) {
   return (
     <div
-      aria-hidden={!visible}
-      className={`pointer-events-none fixed inset-0 z-[140] flex items-center justify-center bg-slate-50/72 backdrop-blur-sm transition-opacity duration-200 ${
-        visible ? "opacity-100" : "opacity-0"
-      }`}
+      aria-hidden={phase !== "visible"}
+      className={`pointer-events-none fixed inset-0 z-[140] items-center justify-center bg-slate-50/72 backdrop-blur-sm transition-opacity duration-200 ${
+        phase === "hidden" ? "hidden" : "flex"
+      } ${phase === "visible" ? "opacity-100" : "opacity-0"}`}
+      onTransitionEnd={(event) => {
+        if (event.target === event.currentTarget && phase === "fading") onFadedOut?.();
+      }}
     >
       <div
         role="status"

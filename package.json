@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint .",
     "test": "tsx --test tests/map.test.ts tests/catalog.test.ts tests/format.test.ts tests/timeline.test.ts tests/dataCache.test.ts",
-    "test:browser": "tsx --test tests/browser/compare.test.ts",
+    "test:browser": "tsx --test --test-concurrency=1 tests/browser/compare.test.ts tests/browser/loader.test.ts",
     "postinstall": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:generate": "prisma generate",

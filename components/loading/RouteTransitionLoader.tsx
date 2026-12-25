@@ -2,7 +2,7 @@
 
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { StateStatsLoader } from "./StateStatsLoader";
+import { StateStatsLoader, type LoaderPhase } from "./StateStatsLoader";
 import { ROUTE_TRANSITION_START_EVENT } from "./routeTransition";
 
 const MIN_DISPLAY_MS = 360;
@@ -11,7 +11,7 @@ const SAFETY_TIMEOUT_MS = 4000;
 export function RouteTransitionLoader() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const [visible, setVisible] = useState(false);
+  const [phase, setPhase] = useState<LoaderPhase>("hidden");
   const [animationKey, setAnimationKey] = useState(0);
   const hasMountedRef = useRef(false);
   const isTransitionActiveRef = useRef(false);
@@ -42,7 +42,7 @@ export function RouteTransitionLoader() {
       const remaining = Math.max(0, MIN_DISPLAY_MS - elapsed);
 
       hideTimerRef.current = setTimeout(() => {
-        setVisible(false);
+        setPhase("fading");
         hideTimerRef.current = null;
       }, remaining);
     };
@@ -57,11 +57,11 @@ export function RouteTransitionLoader() {
       startedAtRef.current = Date.now();
       isTransitionActiveRef.current = true;
       setAnimationKey((current) => current + 1);
-      setVisible(true);
+      setPhase("visible");
 
       safetyTimerRef.current = setTimeout(() => {
         isTransitionActiveRef.current = false;
-        setVisible(false);
+        setPhase("fading");
         safetyTimerRef.current = null;
       }, SAFETY_TIMEOUT_MS);
     };
@@ -121,5 +121,5 @@ export function RouteTransitionLoader() {
     };
   }, [routeKey]);
 
-  return <StateStatsLoader key={animationKey} visible={visible} />;
+  return <StateStatsLoader key={animationKey} phase={phase} onFadedOut={() => setPhase("hidden")} />;
 }
