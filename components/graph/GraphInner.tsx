@@ -192,9 +192,10 @@ export default function GraphInner({
   const visibleStartYear = visibleData[0]?.year ?? 0;
   const visibleEndYear = visibleData[visibleData.length - 1]?.year ?? visibleStartYear;
   const isMobileChart = chartWidth > 0 && chartWidth < 640;
+  // On the right there is room for half of the last year's label.
   const chartMargin = isMobileChart
-    ? { left: 0, right: 4, top: 12, bottom: 4 }
-    : { left: 4, right: 14, top: 16, bottom: 8 };
+    ? { left: 0, right: 16, top: 12, bottom: 4 }
+    : { left: 4, right: 18, top: 16, bottom: 8 };
   const axisTickFontSize = isMobileChart ? 11 : 12;
   const yAxisTickMargin = isMobileChart ? 4 : 10;
   const visibleRangeLabel = visibleData.length > 0 ? `${visibleStartYear}\u2013${visibleEndYear}` : null;

@@ -27,6 +27,11 @@ pnpm db:migrate           # creates tables
 pnpm db:generate          # generates the Prisma client
 ```
 
+### Tests
+
+- `npm test` – unit tests
+- `npm run test:browser` – Compare page in Chrome, against `npm start` or the copy that `BASE_URL` points at
+
 ### Ingestion
 
 - `npm run ingest:income` – median household income (Census ACS `B19013_001E`)

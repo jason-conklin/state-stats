@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { MousePointer2 } from "lucide-react";
@@ -307,6 +307,7 @@ export function GraphExplorer({
 }: Props) {
   const router = useRouter();
   const pathname = usePathname();
+  const requestedSearchRef = useRef<string | null>(null);
   const [comparisonMode, setComparisonMode] = useState<ComparisonMode>(initialMode);
   const [selectedMetricId, setSelectedMetricId] = useState(initialMetricId);
   const [selectedStateIds, setSelectedStateIds] = useState<string[]>(initialSelectedStates);
@@ -594,7 +595,13 @@ export function GraphExplorer({
       params.set("metrics", selectedMetricIds.join(","));
     }
 
-    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+    // Each replace also reloads the page's props, which runs this effect again. An earlier replace
+    // may still be on its way, so a matching address alone does not mean that there is nothing to do.
+    const search = `?${params.toString()}`;
+    const requested = requestedSearchRef.current ?? search;
+    if (search === window.location.search && search === requested) return;
+    requestedSearchRef.current = search;
+    router.replace(`${pathname}${search}`, { scroll: false });
   }, [
     comparisonMode,
     effectiveNormalization,
@@ -749,7 +756,13 @@ export function GraphExplorer({
         {comparisonMode === "states" ? (
           <>
             <div className="space-y-2">
-              <MetricSelect metrics={metrics} value={selectedMetricId} onChange={setSelectedMetricId} className="w-full" />
+              <MetricSelect
+                metrics={metrics}
+                value={selectedMetricId}
+                onChange={setSelectedMetricId}
+                variant="toolbar"
+                className="w-full rounded-lg border border-line bg-surface shadow-sm"
+              />
               {selectedMetric?.description ? (
                 <p className="text-xs text-slate-500">{selectedMetric.description}</p>
               ) : null}
